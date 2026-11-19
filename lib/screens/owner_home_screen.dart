@@ -86,6 +86,7 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
     required String label,
     required IconData icon,
     Widget? suffixIcon,
+    String? helper,
   }) {
     final scheme = Theme.of(context).colorScheme;
 
@@ -98,6 +99,7 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
 
     return InputDecoration(
       labelText: label,
+      helperText: helper,
       prefixIcon: Icon(icon),
       suffixIcon: suffixIcon,
       filled: true,
@@ -133,11 +135,16 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
     );
   }
 
-  // ---------- Tambah akun ----------
-  void showAccountForm() {
-    final nameController = TextEditingController();
-    final usernameController = TextEditingController();
+  // ---------- Tambah / Ubah akun ----------
+  // account == null -> mode tambah, account != null -> mode ubah
+  void showAccountForm({MechanicAccount? account}) {
+    final isEdit = account != null;
+
+    final nameController = TextEditingController(text: account?.name ?? '');
+    final usernameController =
+        TextEditingController(text: account?.username ?? '');
     final passwordController = TextEditingController();
+    final oldPasswordController = TextEditingController();
 
     bool saving = false;
     bool obscure = true;
@@ -153,6 +160,7 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
               final name = nameController.text.trim();
               final username = usernameController.text.trim();
               final password = passwordController.text;
+              final oldPassword = oldPasswordController.text;
 
               if (name.isEmpty || username.isEmpty) {
                 setDialogState(
@@ -170,11 +178,23 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
                 );
                 return;
               }
-              if (password.length < 6) {
-                setDialogState(
-                  () => errorText = 'Password minimal 6 karakter.',
-                );
+              if (!isEdit && password.length < 6) {
+                setDialogState(() => errorText = 'Password minimal 6 karakter.');
                 return;
+              }
+              if (isEdit && password.isNotEmpty) {
+                if (oldPassword.isEmpty) {
+                  setDialogState(
+                    () => errorText = 'Password lama wajib diisi.',
+                  );
+                  return;
+                }
+                if (password.length < 6) {
+                  setDialogState(
+                    () => errorText = 'Password baru minimal 6 karakter.',
+                  );
+                  return;
+                }
               }
 
               setDialogState(() {
@@ -182,11 +202,31 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
                 errorText = null;
               });
 
-              final error = await _service.addAccount(
-                name: name,
-                username: username,
-                password: password,
-              );
+              String? error;
+              if (isEdit) {
+                // Cek password lebih dulu: kalau password lama salah,
+                // nama dan username tidak ikut berubah.
+                if (password.isNotEmpty) {
+                  error = await _service.resetPassword(
+                    account,
+                    oldPassword: oldPassword,
+                    newPassword: password,
+                  );
+                }
+                if (error == null) {
+                  error = await _service.updateAccount(
+                    account,
+                    name: name,
+                    username: username,
+                  );
+                }
+              } else {
+                error = await _service.addAccount(
+                  name: name,
+                  username: username,
+                  password: password,
+                );
+              }
 
               if (!dialogContext.mounted) return;
 
@@ -200,12 +240,16 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
 
               Navigator.pop(dialogContext);
               if (mounted) {
-                showMessage('Akun berhasil ditambahkan.');
+                showMessage(
+                  isEdit
+                      ? 'Akun berhasil diubah.'
+                      : 'Akun berhasil ditambahkan.',
+                );
               }
             }
 
             return AlertDialog(
-              title: const Text('Tambah Akun Mekanik'),
+              title: Text(isEdit ? 'Ubah Akun Mekanik' : 'Tambah Akun Mekanik'),
               content: SizedBox(
                 width: 360,
                 child: SingleChildScrollView(
@@ -234,13 +278,28 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
+                      if (isEdit) ...[
+                        TextField(
+                          controller: oldPasswordController,
+                          enabled: !saving,
+                          obscureText: obscure,
+                          textInputAction: TextInputAction.next,
+                          decoration: _fieldDecoration(
+                            label: 'Password lama',
+                            icon: Icons.lock_outline,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                       TextField(
                         controller: passwordController,
                         enabled: !saving,
                         obscureText: obscure,
                         decoration: _fieldDecoration(
-                          label: 'Password',
+                          label: isEdit ? 'Password baru' : 'Password',
                           icon: Icons.lock,
+                          helper:
+                              isEdit ? 'Kosongkan jika tidak diganti' : null,
                           suffixIcon: IconButton(
                             onPressed: () =>
                                 setDialogState(() => obscure = !obscure),
@@ -422,17 +481,28 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => deleteAccount(account),
-                    icon: const Icon(Icons.delete_outline),
-                    label: const Text('Hapus Akun'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: errorColor,
-                      side: BorderSide(color: errorColor),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => showAccountForm(account: account),
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Ubah'),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => deleteAccount(account),
+                        icon: const Icon(Icons.delete_outline),
+                        label: const Text('Hapus'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: errorColor,
+                          side: BorderSide(color: errorColor),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

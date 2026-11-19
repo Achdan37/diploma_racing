@@ -239,8 +239,8 @@ void dispose() {
         child: Column(
           children: [
             // ----- Header -----
-            const CircleAvatar(radius: 45, child: Icon(Icons.person, size: 48)),
-            const SizedBox(height: 12),
+            // const CircleAvatar(radius: 45, child: Icon(Icons.person, size: 48)),
+            // const SizedBox(height: 12),
             Text(
               app.currentName.trim().isEmpty
                   ? app.currentUsername

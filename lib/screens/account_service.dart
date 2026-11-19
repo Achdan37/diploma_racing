@@ -101,7 +101,20 @@ class AccountService {
       },
     );
   }
-
+/// UPDATE: ubah nama dan username
+Future<String?> updateAccount(
+  MechanicAccount account, {
+  required String name,
+  required String username,
+}) {
+  return _call(
+    'PUT',
+    '/api/accounts/${account.id}',
+    body: {'name': name, 'username': username},
+    fallbackError: 'Gagal mengubah akun',
+    onOk: (_) => _app.updateAccount(account.id, name: name, username: username),
+  );
+}
   /// DELETE
   Future<String?> deleteAccount(MechanicAccount account) {
     return _call(
@@ -123,16 +136,17 @@ class AccountService {
     );
   }
 
-  /// Reset password akun mekanik
-  Future<String?> resetPassword(
-    MechanicAccount account, {
-    required String newPassword,
-  }) {
-    return _call(
-      'PUT',
-      '/api/accounts/${account.id}/password',
-      body: {'password': newPassword},
-      fallbackError: 'Gagal mereset password',
-    );
-  }
+/// Ganti password akun mekanik (butuh password lama)
+Future<String?> resetPassword(
+  MechanicAccount account, {
+  required String oldPassword,
+  required String newPassword,
+}) {
+  return _call(
+    'PUT',
+    '/api/accounts/${account.id}/password',
+    body: {'oldPassword': oldPassword, 'password': newPassword},
+    fallbackError: 'Gagal mengganti password',
+  );
+}
 }

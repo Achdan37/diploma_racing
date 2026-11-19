@@ -24,6 +24,7 @@ class TelemetrySample {
   final double ect;
   final double ignition;
   final String baseMap;
+  final int? motorType; // tipe motor dari ESP32, null kalau tidak dikirim
 
   TelemetrySample({
     required this.rpm,
@@ -35,6 +36,7 @@ class TelemetrySample {
     required this.ect,
     required this.ignition,
     required this.baseMap,
+    this.motorType,
   });
 }
 
@@ -154,13 +156,30 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Ganti daftar sesi dengan data dari server. Sesi lokal yang belum
+  // terkirim tetap dipertahankan supaya tidak hilang.
+  void setSessions(List<SessionRecord> list) {
+    final unsynced = sessions
+        .where((s) => !s.synced && !list.any((x) => x.id == s.id))
+        .toList();
+
+    sessions
+      ..clear()
+      ..addAll(unsynced)
+      ..addAll(list);
+    sessions.sort((a, b) => b.date.compareTo(a.date));
+    notifyListeners();
+  }
+
   void deleteSession(String id) {
     sessions.removeWhere((session) => session.id == id);
     notifyListeners();
   }
 
   void markSessionSynced(String id) {
-    final index = sessions.indexWhere((session) => session.id == id);
+    final index = sessions.indexWhere(
+      (session) => session.id == id,
+    );
 
     if (index != -1) {
       sessions[index].synced = true;
@@ -180,11 +199,27 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleAccount(String id) {
-    final index = accounts.indexWhere((account) => account.id == id);
+    void toggleAccount(String id) {
+    final index = accounts.indexWhere(
+      (account) => account.id == id,
+    );
 
     if (index != -1) {
       accounts[index].active = !accounts[index].active;
+      notifyListeners();
+    }
+  }
+
+  void updateAccount(
+    String id, {
+    required String name,
+    required String username,
+  }) {
+    final index = accounts.indexWhere((account) => account.id == id);
+
+    if (index != -1) {
+      accounts[index].name = name;
+      accounts[index].username = username;
       notifyListeners();
     }
   }
@@ -194,8 +229,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void resetAccountPassword(String id, String password) {
-    final index = accounts.indexWhere((account) => account.id == id);
+  void resetAccountPassword(
+    String id,
+    String password,
+  ) {
+    final index = accounts.indexWhere(
+      (account) => account.id == id,
+    );
 
     if (index != -1) {
       accounts[index].password = password;
