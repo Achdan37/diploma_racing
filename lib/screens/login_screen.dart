@@ -4,7 +4,6 @@ import '../data/app_state.dart';
 import 'auth_service.dart';
 import 'mechanic_home_screen.dart';
 import 'owner_home_screen.dart';
-import '../theme/app_theme.dart';
 import '../widgets/app_logo.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -81,6 +80,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -91,63 +92,65 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Center(child: AppLogo(size: 120)),
+                  const Center(child: AppLogo(size: 280)),
                   const SizedBox(height: 24),
-                  const Text(
+                  Text(
                     'JUKEN 5 TELEMETRY',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: Colors.white,
+                      color: cs.onSurface,
                       fontSize: 24,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1.5,
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'Monitoring Telemetri ECU Berbasis IoT',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white54, fontSize: 13),
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
                   ),
                   const SizedBox(height: 32),
                   Container(
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: cs.surface,
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppColors.border),
+                      border: Border.all(color: cs.outlineVariant),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
+                        Text(
                           'Login',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: cs.onSurface,
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         const SizedBox(height: 20),
-                        const Text(
+                        Text(
                           'Username',
-                          style: TextStyle(color: Colors.white70, fontSize: 13),
+                          style: TextStyle(
+                              color: cs.onSurfaceVariant, fontSize: 13),
                         ),
                         const SizedBox(height: 8),
                         TextField(
                           controller: usernameController,
                           enabled: !isLoading,
                           textInputAction: TextInputAction.next,
-                          style: const TextStyle(color: Colors.white),
+                          style: TextStyle(color: cs.onSurface),
                           decoration: const InputDecoration(
                             hintText: 'Masukkan username',
                             prefixIcon: Icon(Icons.person_outline),
                           ),
                         ),
                         const SizedBox(height: 18),
-                        const Text(
+                        Text(
                           'Password',
-                          style: TextStyle(color: Colors.white70, fontSize: 13),
+                          style: TextStyle(
+                              color: cs.onSurfaceVariant, fontSize: 13),
                         ),
                         const SizedBox(height: 8),
                         TextField(
@@ -155,7 +158,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           enabled: !isLoading,
                           obscureText: obscurePassword,
                           onSubmitted: (_) => login(),
-                          style: const TextStyle(color: Colors.white),
+                          style: TextStyle(color: cs.onSurface),
                           decoration: InputDecoration(
                             hintText: 'Masukkan password',
                             prefixIcon: const Icon(Icons.lock_outline),

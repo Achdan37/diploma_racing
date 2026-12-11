@@ -12,7 +12,7 @@ class AppColors {
 
 class AppTheme {
   /// Mode aktif; diubah lewat tombol di halaman riwayat.
-  static final mode = ValueNotifier<ThemeMode>(ThemeMode.dark);
+  static final mode = ValueNotifier<ThemeMode>(ThemeMode.system);
 
   static ThemeData get dark => _build(Brightness.dark);
   static ThemeData get light => _build(Brightness.light);
