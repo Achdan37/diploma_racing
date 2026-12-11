@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/app_state.dart';
+import '../theme/app_theme.dart';
 import 'account_service.dart';
 import 'history_screen.dart';
 import 'profile_screen.dart';
@@ -113,6 +114,12 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
       focusedErrorBorder: border(scheme.error, 2),
     );
   }
+
+  // Bentuk dialog yang seragam dengan card
+  ShapeBorder get _dialogShape => RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      );
 
   Widget _errorText(String text) {
     return Padding(
@@ -249,6 +256,9 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
             }
 
             return AlertDialog(
+              backgroundColor: Theme.of(context).colorScheme.surface,
+              surfaceTintColor: Colors.transparent,
+              shape: _dialogShape,
               title: Text(isEdit ? 'Ubah Akun Mekanik' : 'Tambah Akun Mekanik'),
               content: SizedBox(
                 width: 360,
@@ -323,6 +333,9 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
                   child: const Text('Batal'),
                 ),
                 ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(96, 44),
+                  ),
                   onPressed: saving ? null : save,
                   child: saving ? _savingIndicator() : const Text('Simpan'),
                 ),
@@ -368,6 +381,9 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
             }
 
             return AlertDialog(
+              backgroundColor: Theme.of(context).colorScheme.surface,
+              surfaceTintColor: Colors.transparent,
+              shape: _dialogShape,
               title: const Text('Hapus Akun?'),
               content: SizedBox(
                 width: 360,
@@ -395,8 +411,9 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
                 ElevatedButton(
                   onPressed: deleting ? null : confirmDelete,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.error,
-                    foregroundColor: Theme.of(context).colorScheme.onError,
+                    minimumSize: const Size(96, 44),
+                    backgroundColor: Colors.red.shade700,
+                    foregroundColor: Colors.white,
                   ),
                   child: deleting ? _savingIndicator() : const Text('Hapus'),
                 ),
@@ -416,6 +433,103 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
   // Kalau nama kosong di database, tampilkan username
   String _displayName(MechanicAccount account) {
     return account.name.trim().isEmpty ? account.username : account.name;
+  }
+
+  // ---------- Tampilan ----------
+
+  Widget _accountCard(MechanicAccount account) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Card(
+      color: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(
+              color: account.active ? AppColors.primary : colors.outline,
+              width: 5,
+            ),
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
+        child: Row(
+          children: [
+            CircleAvatar(
+              child: Icon(account.active ? Icons.person : Icons.person_off),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _displayName(account),
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  Text(
+                    '@${account.username}',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Chip(
+                    label: Text(account.active ? 'Aktif' : 'Nonaktif'),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    labelStyle: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Switch(
+              value: account.active,
+              onChanged: (_) => toggleAccount(account),
+            ),
+            PopupMenuButton<String>(
+              color: colors.surface,
+              surfaceTintColor: Colors.transparent,
+              elevation: 4,
+              position: PopupMenuPosition.under,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: colors.outlineVariant),
+              ),
+              itemBuilder: (context) => [
+                const PopupMenuItem(value: 'edit', child: Text('Ubah')),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Text('Hapus', style: TextStyle(color: colors.error)),
+                ),
+              ],
+              onSelected: (value) {
+                if (value == 'edit') {
+                  showAccountForm(account: account);
+                } else {
+                  deleteAccount(account);
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildBody(List<MechanicAccount> accounts) {
@@ -449,66 +563,10 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
       return const Center(child: Text('Belum ada akun mekanik.'));
     }
 
-    final errorColor = Theme.of(context).colorScheme.error;
-
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 90),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 90),
       itemCount: accounts.length,
-      itemBuilder: (context, index) {
-        final account = accounts[index];
-
-        return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Column(
-            children: [
-              ListTile(
-                leading: CircleAvatar(
-                  child: Icon(
-                    account.active ? Icons.person : Icons.person_off,
-                  ),
-                ),
-                title: Text(_displayName(account)),
-                subtitle: Text(
-                  '@${account.username}\n'
-                  '${account.active ? 'Aktif' : 'Nonaktif'}',
-                ),
-                isThreeLine: true,
-              ),
-              SwitchListTile(
-                title: const Text('Status Akun'),
-                value: account.active,
-                onChanged: (_) => toggleAccount(account),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => showAccountForm(account: account),
-                        icon: const Icon(Icons.edit_outlined),
-                        label: const Text('Ubah'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => deleteAccount(account),
-                        icon: const Icon(Icons.delete_outline),
-                        label: const Text('Hapus'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: errorColor,
-                          side: BorderSide(color: errorColor),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+      itemBuilder: (context, index) => _accountCard(accounts[index]),
     );
   }
 
@@ -521,7 +579,14 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Kelola Akun Mekanik'),
+            title: const Text(
+              'KELOLA AKUN',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
             actions: [
               IconButton(
                 tooltip: 'Muat ulang',
@@ -535,7 +600,12 @@ class _ManageAccountScreenState extends State<ManageAccountScreen> {
             icon: const Icon(Icons.person_add),
             label: const Text('Tambah Akun'),
           ),
-          body: _buildBody(accounts),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: _buildBody(accounts),
+            ),
+          ),
         );
       },
     );

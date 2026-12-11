@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/app_state.dart';
+import '../theme/app_theme.dart';
 import 'auth_service.dart';
 import 'login_screen.dart';
 
@@ -33,6 +34,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.initState();
     nameController = TextEditingController(text: app.currentName);
     usernameController = TextEditingController(text: app.currentUsername);
+  }
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    usernameController.dispose();
+    oldPasswordController.dispose();
+    passwordController.dispose();
+    confirmController.dispose();
+    super.dispose();
   }
 
   // ---------- Simpan profil (nama & username) ----------
@@ -85,7 +96,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
 
-    // Hanya nama yang berubah: tetap login, perbarui judul di atas avatar
+    // Hanya nama yang berubah: tetap login, perbarui judul di atas
     app.updateProfile(name: name);
     setState(() {});
     showMessage('Nama berhasil diperbarui.');
@@ -160,6 +171,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        backgroundColor: Theme.of(ctx).colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: Theme.of(ctx).colorScheme.outlineVariant),
+        ),
         title: const Text('Logout'),
         content: const Text('Yakin ingin keluar dari akun ini?'),
         actions: [
@@ -167,9 +184,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Batal'),
           ),
-          TextButton(
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size(96, 44),
+              backgroundColor: Colors.red.shade700,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Logout', style: TextStyle(color: Colors.red)),
+            child: const Text('Logout'),
           ),
         ],
       ),
@@ -193,15 +215,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-@override
-void dispose() {
-  nameController.dispose();
-  usernameController.dispose();
-  oldPasswordController.dispose();
-  passwordController.dispose();
-  confirmController.dispose();
-  super.dispose();
-}
+  // ---------- Tampilan ----------
+
+  // Gaya field yang seragam dengan halaman Kelola Akun
+  InputDecoration _fieldDecoration({
+    required String label,
+    required IconData icon,
+    Widget? suffixIcon,
+    String? helper,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+
+    OutlineInputBorder border(Color color, [double width = 1]) {
+      return OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: color, width: width),
+      );
+    }
+
+    return InputDecoration(
+      labelText: label,
+      helperText: helper,
+      helperMaxLines: 2,
+      prefixIcon: Icon(icon),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: scheme.surface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      border: border(scheme.outline),
+      enabledBorder: border(scheme.outline),
+      disabledBorder: border(scheme.outlineVariant),
+      focusedBorder: border(scheme.primary, 2),
+      errorBorder: border(scheme.error),
+      focusedErrorBorder: border(scheme.error, 2),
+    );
+  }
 
   Widget _passwordField({
     required TextEditingController controller,
@@ -214,10 +262,9 @@ void dispose() {
       controller: controller,
       enabled: !isChangingPassword,
       obscureText: obscure,
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon),
-        border: const OutlineInputBorder(),
+      decoration: _fieldDecoration(
+        label: label,
+        icon: icon,
         suffixIcon: IconButton(
           onPressed: onToggle,
           icon: Icon(
@@ -228,160 +275,259 @@ void dispose() {
     );
   }
 
+  Widget _spinner() {
+    return const SizedBox(
+      width: 18,
+      height: 18,
+      child: CircularProgressIndicator(strokeWidth: 2),
+    );
+  }
+
+  // Kartu seksi dengan aksen garis kiri, sama seperti card Riwayat
+  Widget _section({
+    required String title,
+    String? subtitle,
+    required List<Widget> children,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Card(
+      color: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      child: Container(
+        decoration: const BoxDecoration(
+          border: Border(
+            left: BorderSide(color: AppColors.primary, width: 5),
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title.toUpperCase(),
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w900,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Pilihan tema: terang / gelap / ikuti sistem
+  Widget _themeSection() {
+    return _section(
+      title: 'Tampilan',
+      subtitle: 'Pilih mode terang atau gelap untuk aplikasi.',
+      children: [
+        ValueListenableBuilder<ThemeMode>(
+          valueListenable: AppTheme.mode,
+          builder: (context, mode, _) {
+            return SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<ThemeMode>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: ThemeMode.light,
+                    icon: Icon(Icons.light_mode),
+                    label: Text('Terang'),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.dark,
+                    icon: Icon(Icons.dark_mode),
+                    label: Text('Gelap'),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.system,
+                    icon: Icon(Icons.brightness_auto),
+                    label: Text('Sistem'),
+                  ),
+                ],
+                selected: {mode},
+                onSelectionChanged: (value) =>
+                    AppTheme.mode.value = value.first,
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final displayName = app.currentName.trim().isEmpty
+        ? app.currentUsername
+        : app.currentName;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Profil')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            // ----- Header -----
-            // const CircleAvatar(radius: 45, child: Icon(Icons.person, size: 48)),
-            // const SizedBox(height: 12),
-            Text(
-              app.currentName.trim().isEmpty
-                  ? app.currentUsername
-                  : app.currentName,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                app.currentRole,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onPrimaryContainer,
+      appBar: AppBar(
+        title: const Text(
+          'PROFIL',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w900,
+            fontStyle: FontStyle.italic,
+          ),
+        ),
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // ----- Header -----
+                Center(
+                  child: Text(
+                    displayName,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 28),
-
-            // ----- Ubah profil -----
-            TextField(
-              controller: nameController,
-              enabled: !isSavingProfile,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Nama',
-                prefixIcon: Icon(Icons.badge_outlined),
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: usernameController,
-              enabled: !isSavingProfile,
-              decoration: const InputDecoration(
-                labelText: 'Username',
-                helperText: 'Mengubah username akan membuat Anda logout otomatis.',
-                prefixIcon: Icon(Icons.alternate_email),
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: isSavingProfile ? null : saveProfile,
-                icon: isSavingProfile
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save),
-                label: const Text('Simpan Perubahan'),
-              ),
-            ),
-
-            const SizedBox(height: 32),
-            const Divider(),
-            const SizedBox(height: 16),
-
-            // ----- Ganti password -----
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Ganti Password',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-            ),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Masukkan password lama untuk membuat password baru.',
-                style: TextStyle(color: Colors.grey, fontSize: 12),
-              ),
-            ),
-            const SizedBox(height: 12),
-            _passwordField(
-              controller: oldPasswordController,
-              label: 'Password lama',
-              icon: Icons.lock_open,
-              obscure: obscureOld,
-              onToggle: () => setState(() => obscureOld = !obscureOld),
-            ),
-            const SizedBox(height: 16),
-            _passwordField(
-              controller: passwordController,
-              label: 'Password baru',
-              icon: Icons.lock,
-              obscure: obscureNew,
-              onToggle: () => setState(() => obscureNew = !obscureNew),
-            ),
-            const SizedBox(height: 16),
-            _passwordField(
-              controller: confirmController,
-              label: 'Konfirmasi password baru',
-              icon: Icons.lock_reset,
-              obscure: obscureConfirm,
-              onToggle: () => setState(() => obscureConfirm = !obscureConfirm),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: isChangingPassword ? null : changePassword,
-                icon: isChangingPassword
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.key),
-                label: const Text('Ganti Password'),
-              ),
-            ),
-
-            const SizedBox(height: 32),
-            const Divider(),
-            const SizedBox(height: 16),
-
-            // ----- Logout -----
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: logout,
-                icon: const Icon(Icons.logout),
-                label: const Text('Logout'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.red,
-                  side: const BorderSide(color: Colors.red),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                const SizedBox(height: 6),
+                Center(
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: scheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      app.currentRole,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(height: 20),
+
+                // ----- Tampilan (mode terang / gelap) -----
+                _themeSection(),
+                const SizedBox(height: 14),
+
+                // ----- Ubah profil -----
+                _section(
+                  title: 'Ubah Profil',
+                  children: [
+                    TextField(
+                      controller: nameController,
+                      enabled: !isSavingProfile,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      decoration: _fieldDecoration(
+                        label: 'Nama',
+                        icon: Icons.badge_outlined,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: usernameController,
+                      enabled: !isSavingProfile,
+                      decoration: _fieldDecoration(
+                        label: 'Username',
+                        icon: Icons.alternate_email,
+                        helper:
+                            'Mengubah username akan membuat Anda logout otomatis.',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton.icon(
+                      onPressed: isSavingProfile ? null : saveProfile,
+                      icon: isSavingProfile ? _spinner() : const Icon(Icons.save),
+                      label: const Text('Simpan Perubahan'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+
+                // ----- Ganti password -----
+                _section(
+                  title: 'Ganti Password',
+                  subtitle:
+                      'Masukkan password lama untuk membuat password baru.',
+                  children: [
+                    _passwordField(
+                      controller: oldPasswordController,
+                      label: 'Password lama',
+                      icon: Icons.lock_open,
+                      obscure: obscureOld,
+                      onToggle: () => setState(() => obscureOld = !obscureOld),
+                    ),
+                    const SizedBox(height: 16),
+                    _passwordField(
+                      controller: passwordController,
+                      label: 'Password baru',
+                      icon: Icons.lock,
+                      obscure: obscureNew,
+                      onToggle: () => setState(() => obscureNew = !obscureNew),
+                    ),
+                    const SizedBox(height: 16),
+                    _passwordField(
+                      controller: confirmController,
+                      label: 'Konfirmasi password baru',
+                      icon: Icons.lock_reset,
+                      obscure: obscureConfirm,
+                      onToggle: () =>
+                          setState(() => obscureConfirm = !obscureConfirm),
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton.icon(
+                      onPressed: isChangingPassword ? null : changePassword,
+                      icon: isChangingPassword ? _spinner() : const Icon(Icons.key),
+                      label: const Text('Ganti Password'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+
+                // ----- Logout -----
+                OutlinedButton.icon(
+                  onPressed: logout,
+                  icon: const Icon(Icons.logout),
+                  label: const Text('Logout'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: scheme.error,
+                    side: BorderSide(color: scheme.error),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 24),
-          ],
+          ),
         ),
       ),
     );

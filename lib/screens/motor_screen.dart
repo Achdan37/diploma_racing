@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/app_state.dart';
+import '../theme/app_theme.dart';
 import 'motor_service.dart';
 
 class MotorScreen extends StatefulWidget {
@@ -75,6 +76,12 @@ class _MotorScreenState extends State<MotorScreen> {
     );
   }
 
+  // Bentuk dialog yang seragam dengan card
+  ShapeBorder get _dialogShape => RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      );
+
   void showMotorForm({MotorItem? motor}) {
     final nameController = TextEditingController(text: motor?.name ?? '');
     final typeController = TextEditingController(
@@ -138,6 +145,9 @@ class _MotorScreenState extends State<MotorScreen> {
             }
 
             return AlertDialog(
+              backgroundColor: Theme.of(context).colorScheme.surface,
+              surfaceTintColor: Colors.transparent,
+              shape: _dialogShape,
               title: Text(motor == null ? 'Tambah Motor' : 'Ubah Motor'),
               content: SizedBox(
                 width: 360,
@@ -190,6 +200,9 @@ class _MotorScreenState extends State<MotorScreen> {
                   child: const Text('Batal'),
                 ),
                 ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(96, 44),
+                  ),
                   onPressed: saving ? null : save,
                   child: saving
                       ? const SizedBox(
@@ -212,6 +225,9 @@ class _MotorScreenState extends State<MotorScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          surfaceTintColor: Colors.transparent,
+          shape: _dialogShape,
           title: const Text('Hapus Motor?'),
           content: Text(
             'Motor ${motor.name} akan dihapus. '
@@ -229,11 +245,95 @@ class _MotorScreenState extends State<MotorScreen> {
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
                 if (error != null && mounted) showMessage(error);
               },
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(96, 44),
+                backgroundColor: Colors.red.shade700,
+                foregroundColor: Colors.white,
+              ),
               child: const Text('Hapus'),
             ),
           ],
         );
       },
+    );
+  }
+
+  // ---------- Tampilan ----------
+
+  Widget _motorCard(MotorItem motor) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Card(
+      color: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      child: Container(
+        decoration: const BoxDecoration(
+          border: Border(
+            left: BorderSide(color: AppColors.primary, width: 5),
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
+        child: Row(
+          children: [
+            const CircleAvatar(child: Icon(Icons.motorcycle)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    motor.name.toUpperCase(),
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Tipe: ${motor.type}',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            PopupMenuButton<String>(
+              color: colors.surface,
+              surfaceTintColor: Colors.transparent,
+              elevation: 4,
+              position: PopupMenuPosition.under,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: colors.outlineVariant),
+              ),
+              itemBuilder: (context) => [
+                const PopupMenuItem(value: 'edit', child: Text('Ubah')),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Text('Hapus', style: TextStyle(color: colors.error)),
+                ),
+              ],
+              onSelected: (value) {
+                if (value == 'edit') {
+                  showMotorForm(motor: motor);
+                } else {
+                  deleteMotor(motor);
+                }
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -269,33 +369,9 @@ class _MotorScreenState extends State<MotorScreen> {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 90),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 90),
       itemCount: motors.length,
-      itemBuilder: (context, index) {
-        final motor = motors[index];
-
-        return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.motorcycle)),
-            title: Text(motor.name),
-            subtitle: Text('Tipe: ${motor.type}'),
-            trailing: PopupMenuButton(
-              itemBuilder: (context) => const [
-                PopupMenuItem(value: 'edit', child: Text('Ubah')),
-                PopupMenuItem(value: 'delete', child: Text('Hapus')),
-              ],
-              onSelected: (value) {
-                if (value == 'edit') {
-                  showMotorForm(motor: motor);
-                } else {
-                  deleteMotor(motor);
-                }
-              },
-            ),
-          ),
-        );
-      },
+      itemBuilder: (context, index) => _motorCard(motors[index]),
     );
   }
 
@@ -308,7 +384,14 @@ class _MotorScreenState extends State<MotorScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Data Motor'),
+            title: const Text(
+              'DATA MOTOR',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
             actions: [
               IconButton(
                 tooltip: 'Muat ulang',
@@ -322,7 +405,12 @@ class _MotorScreenState extends State<MotorScreen> {
             icon: const Icon(Icons.add),
             label: const Text('Tambah Motor'),
           ),
-          body: _buildBody(motors),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: _buildBody(motors),
+            ),
+          ),
         );
       },
     );

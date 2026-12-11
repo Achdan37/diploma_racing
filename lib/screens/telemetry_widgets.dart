@@ -6,9 +6,10 @@ import 'package:flutter/material.dart';
 // Bagian dasar
 // ---------------------------------------------------------------------------
 
-BoxDecoration _cardDecoration(Color c) {
+BoxDecoration _cardDecoration(Color c, Color surface) {
   return BoxDecoration(
-    borderRadius: BorderRadius.circular(18),
+    color: surface,
+    borderRadius: BorderRadius.circular(14),
     gradient: LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
@@ -88,7 +89,7 @@ class _SensorShell extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: _cardDecoration(c),
+      decoration: _cardDecoration(c, Theme.of(context).colorScheme.surface),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -469,13 +470,13 @@ class AfrCard extends StatelessWidget {
     Color statusColor = Colors.green;
     if (v != null) {
       if (v < idealMin) {
-        status = 'Kaya';
+        status = 'Rich';
         statusColor = Colors.orange;
       } else if (v <= idealMax) {
         status = 'Ideal';
         statusColor = Colors.green;
       } else {
-        status = 'Miskin';
+        status = 'Lean';
         statusColor = Colors.lightBlue;
       }
     }
@@ -511,11 +512,11 @@ class AfrCard extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Kaya',
+                Text('Rich',
                     style: TextStyle(color: Colors.grey, fontSize: 11)),
                 Text('Ideal',
                     style: TextStyle(color: Colors.grey, fontSize: 11)),
-                Text('Miskin',
+                Text('Lean',
                     style: TextStyle(color: Colors.grey, fontSize: 11)),
               ],
             ),
@@ -627,17 +628,17 @@ class BatteryCard extends StatelessWidget {
     String? status;
     Color statusColor = Colors.green;
     if (v != null) {
-      if (v < 11.8) {
+      if (v < 10.0) {
         status = 'Lemah';
         statusColor = Colors.red;
       } else if (v < 12.4) {
-        status = 'Rendah';
+        status = 'Bagus';
         statusColor = Colors.orange;
-      } else if (v <= 14.8) {
+      } else if (v <= 15.0) {
         status = 'Normal';
         statusColor = Colors.green;
       } else {
-        status = 'Terlalu tinggi';
+        status = 'Over Charge';
         statusColor = Colors.orange;
       }
     }
@@ -743,7 +744,7 @@ class _BatteryPainter extends CustomPainter {
 }
 
 // ---------------------------------------------------------------------------
-// Kartu mini: IAT, Ignition, Base Map
+// Kartu mini satu baris: IAT
 // ---------------------------------------------------------------------------
 
 class MiniStatCard extends StatelessWidget {
@@ -769,29 +770,37 @@ class MiniStatCard extends StatelessWidget {
     final c = dim ? Colors.grey : accent;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-      decoration: _cardDecoration(c),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: _cardDecoration(c, Theme.of(context).colorScheme.surface),
+      child: Row(
         children: [
           _IconBadge(icon, c),
-          const SizedBox(height: 10),
-          FittedBox(
-            fit: BoxFit.scaleDown,
+          const SizedBox(width: 10),
+          Expanded(
             child: Text(
-              '$value $unit'.trim(),
-              style: TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.bold,
-                color: dim ? Colors.grey : null,
-              ),
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.grey, fontSize: 12),
+          const SizedBox(width: 8),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: value,
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: dim ? Colors.grey : null,
+                  ),
+                ),
+                if (unit.isNotEmpty)
+                  TextSpan(
+                    text: ' $unit',
+                    style: const TextStyle(fontSize: 14, color: Colors.grey),
+                  ),
+              ],
+            ),
           ),
         ],
       ),

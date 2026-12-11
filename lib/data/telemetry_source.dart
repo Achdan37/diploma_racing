@@ -36,7 +36,7 @@ TelemetrySample parseTelemetryJson(Map<String, dynamic> j) {
     speed: d(j['speed']),
     tps: d(j['tps']),
     afr: d(j['afr']),
-    battery: d(j['battery']),
+    battery: d(j['battery'] ?? j['bat']), // DIUBAH: ESP32 mengirim "bat"
     iat: d(j['iat']),
     ect: d(j['ect']),
     ignition: d(j['ignition']),
@@ -150,14 +150,15 @@ class WebSocketTelemetrySource extends TelemetrySource {
 }
 
 /// Terhubung ke broker MQTT dan subscribe ke topic telemetri motor.
-/// Di HP/desktop memakai TCP (port 1883). Di Chrome memakai MQTT over
-/// WebSocket (port 9001 secara default, harus diaktifkan di broker).
+/// Di HP/desktop memakai TLS (port 8883). Di Chrome memakai MQTT over
+/// WebSocket TLS (port 8084).
 class MqttTelemetrySource extends TelemetrySource {
   final String host;
   final int port;
   final String motorId;
   final String? username;
   final String? password;
+  final String? customTopic; // DITAMBAH: topic bebas
 
   MqttTelemetrySource({
     required this.host,
@@ -165,14 +166,16 @@ class MqttTelemetrySource extends TelemetrySource {
     int? port,
     this.username,
     this.password,
-  }) : port = port ?? (kIsWeb ? 9001 : 1883);
+    this.customTopic, // DITAMBAH
+  }) : port = port ?? (kIsWeb ? 8084 : 8883); // DIUBAH: port TLS EMQX
 
   MqttClient? _client;
   StreamSubscription? _sub;
   Timer? _retry;
   bool _want = false;
 
-  String get topic => 'juken5/$motorId/telemetry';
+  // DIUBAH: pakai customTopic kalau diisi
+  String get topic => customTopic ?? 'juken5/$motorId/telemetry';
 
   @override
   String get label => 'MQTT';
@@ -366,9 +369,9 @@ class SimulatedTelemetrySource extends TelemetrySource {
 /// Sumber data yang dipakai aplikasi.
 /// Pilih SALAH SATU. Ganti IP/host sesuai ESP32 dan broker Anda.
 
-// 1) Fake ESP di laptop (seperti sekarang)
-final TelemetrySource telemetrySource =
-    WebSocketTelemetrySource('ws://localhost:81');
+//1) Fake ESP di laptop
+// final TelemetrySource telemetrySource =
+//     WebSocketTelemetrySource('ws://localhost:81');
 
 // 2) ESP32 asli lewat WebSocket saja
 // final TelemetrySource telemetrySource =
@@ -384,3 +387,12 @@ final TelemetrySource telemetrySource =
 //     password: 'GANTI_PASSWORD',
 //   ),
 // );
+
+// 4) AKTIF: ESP32 -> EMQX Cloud -> aplikasi
+final TelemetrySource telemetrySource = MqttTelemetrySource(
+  host: 'f17d1f7a.ala.asia-southeast1.emqxsl.com',
+  motorId: '1',
+  customTopic: 'motor/juken5/live',
+  username: 'telemetri_juken',
+  password: '00000000',
+);

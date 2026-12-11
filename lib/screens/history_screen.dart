@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/app_state.dart';
+import '../theme/app_theme.dart';
 import 'motor_service.dart';
 import 'session_service.dart';
 
@@ -18,31 +19,23 @@ class _HistoryScreenState extends State<HistoryScreen> {
   final _service = SessionService();
   final _motorService = MotorService();
 
-  // Filter dikirim ke server (bukan disaring di HP), karena HP hanya
-  // memegang beberapa sesi terbaru sekaligus.
+  // Filter dikirim ke server (bukan disaring di HP)
   String selectedMotorId = _all;
   String selectedMechanicId = _all;
   DateTimeRange? selectedRange;
 
-  // Status pemuatan riwayat dari server
   bool isLoading = true;
   bool isLoadingMore = false;
   String? loadError;
-
-  // Jumlah sesi dari server yang sudah dimuat = offset halaman berikutnya
-  int _loaded = 0;
+  int _loaded = 0; // offset halaman berikutnya
 
   @override
   void initState() {
     super.initState();
     loadSessions();
-
-    // Daftar kendaraan untuk dropdown filter (kalau belum pernah dimuat)
     if (app.motors.isEmpty) {
       _motorService.fetchMotors();
     }
-
-    // Daftar mekanik untuk dropdown filter (khusus owner)
     if (isOwner) {
       _service.fetchMechanics().then((_) {
         if (mounted) setState(() {});
@@ -51,8 +44,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   bool get isOwner => app.currentRole == 'Owner';
-
-  // ---- Filter yang dikirim ke server --------------------------------------
 
   String? get _motorParam =>
       app.motors.any((m) => m.id == selectedMotorId) ? selectedMotorId : null;
@@ -64,8 +55,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
         : null;
   }
 
-  // Batas hari memakai waktu lokal: dari 00.00 hari pertama sampai
-  // 00.00 sehari setelah hari terakhir (batas akhir tidak ikut).
   DateTime? get _from {
     final r = selectedRange;
     if (r == null) return null;
@@ -83,15 +72,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   bool get hasMore => _loaded < _service.totalSessions;
 
-  // ---- Memuat data --------------------------------------------------------
-
-  // Muat dari awal (5 sesi terbaru yang cocok dengan filter)
   Future<void> loadSessions() async {
     setState(() {
       isLoading = true;
       loadError = null;
     });
-
     final error = await _service.fetchSessions(
       motorId: _motorParam,
       mechanicId: _mechanicParam,
@@ -99,7 +84,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
       to: _to,
     );
     if (!mounted) return;
-
     setState(() {
       isLoading = false;
       loadError = error;
@@ -107,15 +91,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
     });
   }
 
-  // Tambah 5 sesi berikutnya ke bawah daftar
   Future<void> loadMore() async {
     if (isLoadingMore || isLoading) return;
-
     setState(() {
       isLoadingMore = true;
       loadError = null;
     });
-
     final error = await _service.fetchSessions(
       offset: _loaded,
       motorId: _motorParam,
@@ -124,13 +105,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
       to: _to,
     );
     if (!mounted) return;
-
     setState(() {
       isLoadingMore = false;
       loadError = error;
       if (error == null) {
         _loaded += _service.lastReceived;
-        // Server tidak punya sesi lagi: hentikan tombol "muat lagi"
         if (_service.lastReceived == 0) {
           _service.totalSessions = _loaded;
         }
@@ -147,21 +126,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
     loadSessions();
   }
 
-  // ---- Tanggal ------------------------------------------------------------
+  String _two(int n) => n.toString().padLeft(2, '0');
 
-  String formatDate(DateTime date) {
-    return '${date.day.toString().padLeft(2, '0')}-'
-        '${date.month.toString().padLeft(2, '0')}-'
-        '${date.year} '
-        '${date.hour.toString().padLeft(2, '0')}:'
-        '${date.minute.toString().padLeft(2, '0')}';
-  }
+  String _shortDate(DateTime d) => '${_two(d.day)}/${_two(d.month)}/${d.year}';
 
-  String _shortDate(DateTime d) {
-    return '${d.day.toString().padLeft(2, '0')}/'
-        '${d.month.toString().padLeft(2, '0')}/'
-        '${d.year}';
-  }
+  String formatDate(DateTime d) => '${_two(d.day)}-${_two(d.month)}-${d.year} '
+      '${_two(d.hour)}:${_two(d.minute)}';
 
   bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
@@ -173,7 +143,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
     return '${_shortDate(r.start)} - ${_shortDate(r.end)}';
   }
 
-  // Rentang "N hari terakhir" termasuk hari ini
   DateTimeRange _recentRange(int days) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -191,13 +160,186 @@ class _HistoryScreenState extends State<HistoryScreen> {
       initialDateRange: selectedRange,
       helpText: 'Pilih rentang tanggal',
     );
-
     if (picked == null) return;
-
-    setState(() {
-      selectedRange = picked;
-    });
+    setState(() => selectedRange = picked);
     loadSessions();
+  }
+
+  String formatDuration(int seconds) =>
+      '${seconds ~/ 60} menit ${seconds % 60} detik';
+
+  String speedText(SessionRecord s) =>
+      s.maxSpeed > 0 ? '${s.maxSpeed.toStringAsFixed(0)} km/h' : '-';
+
+  void showMessage(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  // Bentuk dialog yang seragam dengan card
+  ShapeBorder get _dialogShape => RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      );
+
+  Future<void> deleteSession(SessionRecord session) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: _dialogShape,
+        title: const Text('Hapus Riwayat?'),
+        content: const Text(
+          'Riwayat sesi akan dihapus permanen, termasuk data telemetrinya.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size(96, 44),
+              backgroundColor: Colors.red.shade700,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    final error = await _service.deleteSession(session);
+    if (!mounted) return;
+    if (error != null) {
+      showMessage(error);
+      return;
+    }
+    if (session.synced) {
+      setState(() {
+        if (_loaded > 0) _loaded--;
+        if (_service.totalSessions > 0) _service.totalSessions--;
+      });
+    }
+    if (app.sessions.isEmpty && _service.totalSessions > 0) {
+      loadSessions();
+    }
+  }
+
+  void showDetail(SessionRecord s) {
+    final rows = {
+      'Motor': s.motorName,
+      'Plat': s.plate.isEmpty ? '-' : s.plate,
+      'Mekanik': s.mechanic,
+      'Tanggal': formatDate(s.date),
+      'Durasi': formatDuration(s.durationSeconds),
+      'RPM Maksimum': '${s.maxRpm} RPM',
+      'RPM Rata-rata': s.avgRpm.toStringAsFixed(0),
+      'Speed Maksimum': speedText(s),
+      'AFR Rata-rata': s.avgAfr.toStringAsFixed(1),
+      'ECT Maksimum': '${s.maxEct} °C',
+      'Aki Minimum': '${s.minBattery} V',
+      'Sinkronisasi': s.synced ? 'Tersinkron' : 'Belum sinkron',
+    };
+
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: _dialogShape,
+        title: const Text('Detail Sesi'),
+        content: SingleChildScrollView(
+          child: Column(
+            children: [
+              for (final row in rows.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: Text(row.key)),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          row.value,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---- Tampilan -----------------------------------------------------------
+
+  Widget _dropdown(String label, String value, Map<String, String> options,
+      void Function(String) apply) {
+    final scheme = Theme.of(context).colorScheme;
+
+    OutlineInputBorder border(Color color, [double width = 1]) {
+      return OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: color, width: width),
+      );
+    }
+
+    // Label diletakkan di atas kotak, bukan menumpang di garis tepinya
+    final field = DropdownButtonFormField<String>(
+      value: value,
+      isExpanded: true,
+      decoration: InputDecoration(
+        isDense: true,
+        filled: true,
+        fillColor: scheme.surface,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        border: border(scheme.outline),
+        enabledBorder: border(scheme.outline),
+        focusedBorder: border(scheme.primary, 2),
+      ),
+      items: [
+        for (final e in {_all: 'Semua', ...options}.entries)
+          DropdownMenuItem(
+            value: e.key,
+            child: Text(e.value, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (v) {
+        if (v == null) return;
+        setState(() => apply(v));
+        loadSessions();
+      },
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 6),
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+        ),
+        field,
+      ],
+    );
   }
 
   Widget _recentChip(String label, int days) {
@@ -210,167 +352,122 @@ class _HistoryScreenState extends State<HistoryScreen> {
     return ChoiceChip(
       label: Text(label),
       selected: selected,
+      showCheckmark: false,
+      selectedColor: AppColors.primary,
+      labelStyle: TextStyle(
+        fontWeight: FontWeight.w700,
+        color: selected ? Colors.white : null,
+      ),
       onSelected: (value) {
-        setState(() {
-          selectedRange = value ? range : null;
-        });
+        setState(() => selectedRange = value ? range : null);
         loadSessions();
       },
     );
   }
 
-  // ---- Tampilan data ------------------------------------------------------
-
-  String formatDuration(int seconds) {
-    final minutes = seconds ~/ 60;
-    final remaining = seconds % 60;
-
-    return '$minutes menit $remaining detik';
-  }
-
-  // 0 berarti kecepatan tidak tercatat (mis. sesi lama sebelum kolom speed ada)
-  String speedText(SessionRecord session) {
-    return session.maxSpeed > 0
-        ? '${session.maxSpeed.toStringAsFixed(0)} km/h'
-        : '-';
-  }
-
-  void showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
-  }
-
-  Future<void> deleteSession(SessionRecord session) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Hapus Riwayat?'),
-          content: const Text(
-            'Riwayat sesi akan dihapus permanen, '
-            'termasuk data telemetrinya.',
+  Widget _stat(String label, String value, Color color) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+            fontStyle: FontStyle.italic,
+            color: color,
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Hapus'),
-            ),
-          ],
-        );
-      },
+        ),
+        Text(label, style: const TextStyle(fontSize: 11)),
+      ],
     );
-
-    if (confirmed != true) return;
-
-    final error = await _service.deleteSession(session);
-    if (!mounted) return;
-
-    if (error != null) {
-      showMessage(error);
-      return;
-    }
-
-    // Satu sesi di server berkurang: sesuaikan hitungan halaman
-    if (session.synced) {
-      setState(() {
-        if (_loaded > 0) _loaded--;
-        if (_service.totalSessions > 0) _service.totalSessions--;
-      });
-    }
-
-    // Halaman jadi kosong padahal masih ada sesi lain di server
-    if (app.sessions.isEmpty && _service.totalSessions > 0) {
-      loadSessions();
-    }
   }
 
-  void showDetail(SessionRecord session) {
-    showDialog<void>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Detail Sesi'),
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _card(SessionRecord session) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Card(
+      color: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      child: Container(
+        decoration: const BoxDecoration(
+          border: Border(
+            left: BorderSide(color: AppColors.primary, width: 5),
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(14, 8, 4, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                _detail('Motor', session.motorName),
-                _detail(
-                  'Plat',
-                  session.plate.isEmpty ? '-' : session.plate,
+                Expanded(
+                  child: Text(
+                    session.motorName.toUpperCase(),
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
                 ),
-                _detail('Mekanik', session.mechanic),
-                _detail('Tanggal', formatDate(session.date)),
-                _detail(
-                  'Durasi',
-                  formatDuration(session.durationSeconds),
-                ),
-                _detail('RPM Maksimum', '${session.maxRpm} RPM'),
-                _detail(
-                  'RPM Rata-rata',
-                  session.avgRpm.toStringAsFixed(0),
-                ),
-                _detail('Speed Maksimum', speedText(session)),
-                _detail(
-                  'AFR Rata-rata',
-                  session.avgAfr.toStringAsFixed(1),
-                ),
-                _detail('ECT Maksimum', '${session.maxEct} °C'),
-                _detail('Aki Minimum', '${session.minBattery} V'),
-                _detail(
-                  'Sinkronisasi',
-                  session.synced ? 'Tersinkron' : 'Belum sinkron',
+                PopupMenuButton<String>(
+                  color: colors.surface,
+                  surfaceTintColor: Colors.transparent,
+                  elevation: 4,
+                  position: PopupMenuPosition.under,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: colors.outlineVariant),
+                  ),
+                  itemBuilder: (context) => [
+                    const PopupMenuItem(value: 'detail', child: Text('Detail')),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Text(
+                        'Hapus',
+                        style: TextStyle(color: colors.error),
+                      ),
+                    ),
+                  ],
+                  onSelected: (value) {
+                    if (value == 'detail') {
+                      showDetail(session);
+                    } else {
+                      deleteSession(session);
+                    }
+                  },
                 ),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Tutup'),
+            Text(formatDate(session.date),
+                style: TextStyle(color: colors.onSurfaceVariant)),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 28,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _stat('RPM max', '${session.maxRpm}', AppColors.primary),
+                if (session.maxSpeed > 0)
+                  _stat('Speed max', speedText(session), AppColors.blue),
+                if (!session.synced)
+                  const Chip(
+                    avatar: Icon(Icons.cloud_off, size: 16),
+                    label: Text('Belum sinkron'),
+                    visualDensity: VisualDensity.compact,
+                  ),
+              ],
             ),
           ],
-        );
-      },
-    );
-  }
-
-  Widget _detail(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(child: Text(label)),
-          const SizedBox(width: 8),
-          Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLoadMore() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Center(
-        child: isLoadingMore
-            ? const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
-              )
-            : OutlinedButton.icon(
-                onPressed: loadMore,
-                icon: const Icon(Icons.expand_more),
-                label: const Text('Muat 5 lagi'),
-              ),
+        ),
       ),
     );
   }
@@ -380,78 +477,37 @@ class _HistoryScreenState extends State<HistoryScreen> {
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (sessions.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: loadSessions,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            const SizedBox(height: 80),
-            Center(
-              child: Text(
-                loadError != null
-                    ? ''
-                    : (hasActiveFilter
-                        ? 'Tidak ada sesi untuk filter ini.'
-                        : 'Belum ada riwayat sesi.'),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
     return RefreshIndicator(
       onRefresh: loadSessions,
-      child: ListView.builder(
+      child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(12),
-        itemCount: sessions.length + (hasMore ? 1 : 0),
-        itemBuilder: (context, index) {
-          if (index == sessions.length) {
-            return _buildLoadMore();
-          }
-
-          final session = sessions[index];
-
-          return Card(
-            child: ListTile(
-              leading: const CircleAvatar(
-                child: Icon(Icons.history),
-              ),
-              title: Text(
-                session.motorName,
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              subtitle: Text(
-                '${formatDate(session.date)}\n'
-                'RPM max: ${session.maxRpm}'
-                '${session.maxSpeed > 0 ? ' • Speed max: ${speedText(session)}' : ''}'
-                '${session.synced ? '' : '\nBelum sinkron'}',
-              ),
-              isThreeLine: true,
-              trailing: PopupMenuButton(
-                itemBuilder: (context) => const [
-                  PopupMenuItem(
-                    value: 'detail',
-                    child: Text('Detail'),
-                  ),
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: Text('Hapus'),
-                  ),
-                ],
-                onSelected: (value) {
-                  if (value == 'detail') {
-                    showDetail(session);
-                  } else {
-                    deleteSession(session);
-                  }
-                },
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        children: [
+          if (sessions.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 80),
+              child: Center(
+                child: Text(
+                  loadError != null
+                      ? ''
+                      : (hasActiveFilter
+                          ? 'Tidak ada sesi untuk filter ini.'
+                          : 'Belum ada riwayat sesi.'),
+                ),
               ),
             ),
-          );
-        },
+          for (final session in sessions) _card(session),
+          if (sessions.isNotEmpty && hasMore)
+            Center(
+              child: isLoadingMore
+                  ? const CircularProgressIndicator(strokeWidth: 2.5)
+                  : OutlinedButton.icon(
+                      onPressed: loadMore,
+                      icon: const Icon(Icons.expand_more),
+                      label: const Text('Muat 5 lagi'),
+                    ),
+            ),
+        ],
       ),
     );
   }
@@ -461,26 +517,35 @@ class _HistoryScreenState extends State<HistoryScreen> {
     return AnimatedBuilder(
       animation: app,
       builder: (context, _) {
-        // Server sudah menyaring (kendaraan, mekanik, tanggal) dan membatasi
-        // jumlahnya, jadi daftar ditampilkan apa adanya.
         final sessions = app.sessions;
-
-        final motorValue =
-            app.motors.any((m) => m.id == selectedMotorId)
-                ? selectedMotorId
-                : _all;
+        final motorValue = app.motors.any((m) => m.id == selectedMotorId)
+            ? selectedMotorId
+            : _all;
         final mechanicValue =
             _service.mechanics.any((m) => m.id == selectedMechanicId)
                 ? selectedMechanicId
                 : _all;
-
         final shown = sessions.length;
         final total =
             _service.totalSessions > shown ? _service.totalSessions : shown;
+        final isDark = Theme.of(context).brightness == Brightness.dark;
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(isOwner ? 'Rekapitulasi Sesi' : 'Riwayat Sesi'),
+            title: Text(
+              isOwner ? 'REKAPITULASI SESI' : 'RIWAYAT SESI',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+            leading: IconButton(
+              tooltip: isDark ? 'Mode terang' : 'Mode gelap',
+              onPressed: () => AppTheme.mode.value =
+                  isDark ? ThemeMode.light : ThemeMode.dark,
+              icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode),
+            ),
             actions: [
               IconButton(
                 tooltip: 'Muat ulang',
@@ -489,136 +554,101 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ),
             ],
           ),
-          body: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                child: Column(
-                  children: [
-                    DropdownButtonFormField<String>(
-                      value: motorValue,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Filter kendaraan',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: [
-                        const DropdownMenuItem(
-                          value: _all,
-                          child: Text('Semua kendaraan'),
-                        ),
-                        ...app.motors.map(
-                          (motor) => DropdownMenuItem(
-                            value: motor.id,
-                            child: Text(motor.name),
-                          ),
-                        ),
-                      ],
-                      onChanged: (value) {
-                        if (value == null) return;
-                        setState(() {
-                          selectedMotorId = value;
-                        });
-                        loadSessions();
-                      },
-                    ),
-
-                    if (isOwner) ...[
-                      const SizedBox(height: 10),
-                      DropdownButtonFormField<String>(
-                        value: mechanicValue,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Filter mekanik',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: [
-                          const DropdownMenuItem(
-                            value: _all,
-                            child: Text('Semua mekanik'),
-                          ),
-                          ..._service.mechanics.map(
-                            (m) => DropdownMenuItem(
-                              value: m.id,
-                              child: Text(m.name),
-                            ),
-                          ),
-                        ],
-                        onChanged: (value) {
-                          if (value == null) return;
-                          setState(() {
-                            selectedMechanicId = value;
-                          });
-                          loadSessions();
-                        },
-                      ),
-                    ],
-
-                    const SizedBox(height: 10),
-
-                    Row(
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    child: Column(
                       children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: pickRange,
-                            icon: const Icon(Icons.calendar_month),
-                            label: Text(rangeLabel),
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _dropdown(
+                                'Kendaraan',
+                                motorValue,
+                                {for (final m in app.motors) m.id: m.name},
+                                (v) => selectedMotorId = v,
+                              ),
+                            ),
+                            if (isOwner) ...[
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _dropdown(
+                                  'Mekanik',
+                                  mechanicValue,
+                                  {
+                                    for (final m in _service.mechanics)
+                                      m.id: m.name
+                                  },
+                                  (v) => selectedMechanicId = v,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                        IconButton(
-                          tooltip: 'Reset filter',
-                          onPressed: hasActiveFilter ? resetFilters : null,
-                          icon: const Icon(Icons.clear),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: pickRange,
+                                icon: const Icon(Icons.calendar_month),
+                                label: Text(rangeLabel),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Reset filter',
+                              onPressed:
+                                  hasActiveFilter ? resetFilters : null,
+                              icon: const Icon(Icons.clear),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Wrap(
+                            spacing: 8,
+                            children: [
+                              _recentChip('Hari ini', 1),
+                              _recentChip('7 hari', 7),
+                              _recentChip('30 hari', 30),
+                            ],
+                          ),
                         ),
                       ],
                     ),
-
-                    // Pintasan rentang tanggal yang sering dipakai
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Wrap(
-                        spacing: 8,
+                  ),
+                  if (isLoading) const LinearProgressIndicator(minHeight: 2),
+                  if (loadError != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
                         children: [
-                          _recentChip('Hari ini', 1),
-                          _recentChip('7 hari', 7),
-                          _recentChip('30 hari', 30),
+                          const Icon(Icons.cloud_off, color: Colors.grey),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(loadError!)),
+                          TextButton(
+                            onPressed: _loaded > 0 && hasMore
+                                ? loadMore
+                                : loadSessions,
+                            child: const Text('Coba lagi'),
+                          ),
                         ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-
-              if (isLoading) const LinearProgressIndicator(minHeight: 2),
-
-              // Gagal memuat dari server
-              if (loadError != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.cloud_off, color: Colors.grey),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text(loadError!)),
-                      TextButton(
-                        onPressed: _loaded > 0 && hasMore
-                            ? loadMore
-                            : loadSessions,
-                        child: const Text('Coba lagi'),
-                      ),
-                    ],
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text('Menampilkan $shown dari $total sesi',
+                        style: const TextStyle(fontSize: 12)),
                   ),
-                ),
-
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text('Menampilkan $shown dari $total sesi'),
+                  Expanded(child: _buildList(sessions)),
+                ],
               ),
-
-              const SizedBox(height: 8),
-
-              Expanded(child: _buildList(sessions)),
-            ],
+            ),
           ),
         );
       },

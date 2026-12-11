@@ -4,10 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../data/app_state.dart';
 import '../data/telemetry_source.dart';
+import 'ecu_dashboard.dart';
 import 'motor_service.dart';
 import 'session_service.dart';
-import 'telemetry_charts.dart';
-import 'telemetry_widgets.dart';
 
 class TelemetryScreen extends StatefulWidget {
   final bool showAppBar;
@@ -25,12 +24,8 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
   // Data dianggap terputus kalau tidak ada pembacaan baru selama ini
   static const _staleAfter = Duration(seconds: 3);
 
-  // Riwayat untuk grafik: 1 titik per detik, simpan 60 detik terakhir
-  static const _historyLength = 60;
-
-  // Batas atas gauge (sesuaikan dengan motor kamu)
-  static const _maxRpm = 12000.0;
-  static const _maxSpeed = 160.0;
+  // Batas atas bar RPM (sesuaikan dengan motor kamu)
+  static const _maxRpm = 16000.0;
 
   final app = AppState.instance;
   final _motorService = MotorService();
@@ -62,9 +57,6 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
   final List<TelemetrySample> samples = [];
   final List<int> sampleTimesMs = [];
 
-  // Riwayat 60 detik terakhir untuk grafik
-  final List<TelemetrySample> _history = [];
-
   @override
   void initState() {
     super.initState();
@@ -76,15 +68,8 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
       if (mounted) setState(() {});
     });
 
-    // Tiap detik: catat titik grafik + segarkan status "terputus"
+    // Tiap detik: segarkan status "terputus"
     _uiTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      final sample = latest;
-      if (sample != null && hasFreshData && !typeMismatch) {
-        _history.add(sample);
-        if (_history.length > _historyLength) {
-          _history.removeAt(0);
-        }
-      }
       if (mounted) setState(() {});
     });
   }
@@ -375,7 +360,6 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
               // "--" sampai data dari motor yang dipilih masuk.
               telemetrySource.clear();
               setState(() {
-                _history.clear();
                 selectedMotorId = value;
               });
             },
@@ -400,6 +384,9 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
                 'Data yang masuk bertipe ${latest?.motorType}, tidak cocok '
                 'dengan ${motor.name} (tipe ${motor.type}). '
                 'Pastikan ESP32 terpasang di motor yang dipilih.',
+                // Latar kartu selalu terang, jadi teks dipaksa gelap
+                // supaya terbaca di mode gelap maupun terang.
+                style: TextStyle(color: Colors.brown.shade900),
               ),
             ),
           ],
@@ -408,26 +395,74 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     );
   }
 
+  // Status sumber data: teks + warna (dipakai pill di header dan kartu bawah)
+  (String, Color) _statusInfo() {
+    if (hasFreshData && typeMismatch) return ('Tipe tidak cocok', Colors.orange);
+    if (hasFreshData) return ('Terhubung', Colors.green);
+    if (dataAge == null) return ('Menunggu data', Colors.orange);
+    return ('Data terputus', Colors.red);
+  }
+
+  // Pill status kecil di pojok kanan atas header
+  Widget _buildStatusPill() {
+    final (text, color) = _statusInfo();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withOpacity(0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            text,
+            style: TextStyle(
+              color: color,
+              fontWeight: FontWeight.w600,
+              fontSize: 12.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Judul bagian dengan ikon bulat berwarna
+  Widget _sectionTitle(IconData icon, String text) {
+    final c = Theme.of(context).colorScheme.primary;
+
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: c.withOpacity(0.10),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 18, color: c),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          text,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
+  }
+
   // Kartu status sumber data (ESP32 / simulasi)
   Widget _buildSourceTile() {
     final age = dataAge;
-
-    String statusText;
-    Color statusColor;
-
-    if (hasFreshData && typeMismatch) {
-      statusText = 'Tipe tidak cocok';
-      statusColor = Colors.orange;
-    } else if (hasFreshData) {
-      statusText = 'Terhubung';
-      statusColor = Colors.green;
-    } else if (age == null) {
-      statusText = 'Menunggu data';
-      statusColor = Colors.orange;
-    } else {
-      statusText = 'Data terputus';
-      statusColor = Colors.red;
-    }
+    final (statusText, statusColor) = _statusInfo();
 
     return ListTile(
       leading: const Icon(Icons.memory),
@@ -517,92 +552,87 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
     return value.toStringAsFixed(decimals);
   }
 
-  List<double> _series(num Function(TelemetrySample) pick) =>
-      _history.map((e) => pick(e).toDouble()).toList();
+  // Ubah nilai sensor jadi fraksi 0..1 untuk meter mini
+  double? _frac(num? v, double min, double max) {
+    if (v == null) return null;
+    return ((v - min) / (max - min)).clamp(0.0, 1.0).toDouble();
+  }
 
-  // Panel sensor: kartu bergaya khusus per sensor + sparkline riwayat
-  Widget _buildSensorPanel(bool dim, TelemetrySample? t) {
-    final cards = <Widget>[
-      ThrottleCard(
-        value: t?.tps.toDouble(),
-        history: _series((e) => e.tps),
-        dim: dim,
-      ),
-      AfrCard(
-        value: t?.afr.toDouble(),
-        history: _series((e) => e.afr),
-        dim: dim,
-      ),
-      TempCard(
-        value: t?.ect.toDouble(),
-        history: _series((e) => e.ect),
-        dim: dim,
-      ),
-      BatteryCard(
-        value: t?.battery.toDouble(),
-        history: _series((e) => e.battery),
-        dim: dim,
-      ),
-    ];
+  // Teks status singkat tiap sensor (tampil di pojok kotak)
+  String? _tpsStatus(num? v) {
+    if (v == null) return null;
+    if (v < 3) return 'Idle';
+    if (v <= 85) return 'Gas';
+    return 'Full';
+  }
 
-    return Column(
-      children: [
-        LayoutBuilder(
-          builder: (context, c) {
-            final cols = c.maxWidth >= 700 ? 2 : 1;
-            final w = (c.maxWidth - (cols - 1) * 12) / cols;
+  String? _iatStatus(num? v) {
+    if (v == null) return null;
+    if (v < 20) return 'Dingin';
+    if (v <= 50) return 'Normal';
+    return 'Panas';
+  }
 
-            return Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final card in cards) SizedBox(width: w, child: card),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 12),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: MiniStatCard(
-                  icon: Icons.air,
-                  title: 'IAT',
-                  value: _fmt(t?.iat),
-                  unit: '°C',
-                  accent: Colors.cyan,
-                  dim: dim,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: MiniStatCard(
-                  icon: Icons.flash_on,
-                  title: 'Ignition Angle',
-                  value: _fmt(t?.ignition, decimals: 1),
-                  unit: '°',
-                  accent: Colors.amber,
-                  dim: dim,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: MiniStatCard(
-                  icon: Icons.map_outlined,
-                  title: 'Base Map',
-                  value: t?.baseMap ?? '--',
-                  unit: '',
-                  accent: Colors.indigo,
-                  dim: dim,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+  String? _afrStatus(num? v) {
+    if (v == null) return null;
+    if (v < 12.5) return 'Rich';
+    if (v <= 14.7) return 'Ideal';
+    return 'Lean';
+  }
+
+  String? _ectStatus(num? v) {
+    if (v == null) return null;
+    if (v < 60) return 'Dingin';
+    if (v <= 105) return 'Normal';
+    if (v <= 115) return 'Panas';
+    return 'Overheat';
+  }
+
+  String? _voltStatus(num? v) {
+    if (v == null) return null;
+    if (v < 10.0) return 'Lemah';
+    if (v < 12.4) return 'Rendah';
+    if (v <= 15.0) return 'Normal';
+    return 'Over Charge';
+  }
+
+  // Warna tiap sensor menurut kondisinya (null = belum ada data)
+  Color? _tpsColor(num? v) {
+    if (v == null) return null;
+    if (v < 3) return Colors.lightBlueAccent;
+    if (v <= 85) return Colors.greenAccent;
+    return Colors.redAccent;
+  }
+
+  Color? _iatColor(num? v) {
+    if (v == null) return null;
+    if (v < 20) return Colors.lightBlueAccent;
+    if (v <= 50) return Colors.greenAccent;
+    if (v <= 70) return Colors.orange;
+    return Colors.redAccent;
+  }
+
+  Color? _afrColor(num? v) {
+    if (v == null) return null;
+    if (v < 12.5) return Colors.orange; // rich
+    if (v <= 14.7) return Colors.greenAccent; // ideal
+    return Colors.lightBlueAccent; // lean
+  }
+
+  Color? _ectColor(num? v) {
+    if (v == null) return null;
+    if (v < 60) return Colors.lightBlueAccent;
+    if (v <= 105) return Colors.greenAccent;
+    if (v <= 115) return Colors.orange;
+    return Colors.redAccent;
+  }
+
+  Color? _voltColor(num? v) {
+    if (v == null) return null;
+    if (v < 10.0) return Colors.redAccent;
+    if (v < 12.4) return Colors.orange;
+    if (v <= 15.0) return Colors.greenAccent;
+    return Colors.orange;
   }
 
   @override
@@ -619,148 +649,216 @@ class _TelemetryScreenState extends State<TelemetryScreen> {
             Positioned.fill(
               child: SingleChildScrollView(
                 // bawah dilebihkan supaya konten terakhir tidak tertutup tombol
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Monitoring Telemetri',
-                      style: TextStyle(
-                        fontSize: 23,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-
-                    const SizedBox(height: 5),
-
-                    const Text(
-                      'Data telemetri ECU Juken 5',
-                      style: TextStyle(color: Colors.grey),
-                    ),
-
-                    const SizedBox(height: 18),
-
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Expanded(
-                                  child: Text(
-                                    'Pilih Motor',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Muat ulang daftar motor',
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: (isLoadingMotors || isRecording)
-                                      ? null
-                                      : loadMotors,
-                                  icon: const Icon(Icons.refresh),
-                                ),
-                              ],
-                            ),
-
-                            const SizedBox(height: 4),
-
-                            _buildMotorPicker(),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    _buildMismatchWarning(),
-
-                    const SizedBox(height: 12),
-
-                    const Text(
-                      'Data Telemetri',
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    // Dua gauge utama
-                    Row(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+                child: Center(
+                  // Di layar lebar (Chrome) konten dibatasi dan diratakan tengah
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 900),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: ArcGauge(
-                            title: 'RPM',
-                            icon: Icons.speed,
-                            value: t?.rpm.toDouble(),
-                            maxValue: _maxRpm,
-                            unit: 'RPM',
-                            majorStep: 2000,
-                            labelDivisor: 1000,
-                            scaleNote: '×1000',
-                            history: _series((e) => e.rpm),
-                            dim: dim,
+                        // Header: judul + status koneksi
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Monitoring Telemetri',
+                                    style: TextStyle(
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  SizedBox(height: 4),
+                                  Text(
+                                    'Data telemetri ECU Juken 5',
+                                    style: TextStyle(color: Colors.grey),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            _buildStatusPill(),
+                          ],
+                        ),
+
+                        const SizedBox(height: 20),
+
+                        Card(
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                            side: BorderSide(
+                              color: Colors.grey.withOpacity(0.25),
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Expanded(
+                                      child: Text(
+                                        'Pilih Motor',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Muat ulang daftar motor',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed:
+                                          (isLoadingMotors || isRecording)
+                                              ? null
+                                              : loadMotors,
+                                      icon: const Icon(Icons.refresh),
+                                    ),
+                                  ],
+                                ),
+
+                                const SizedBox(height: 4),
+
+                                _buildMotorPicker(),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: ArcGauge(
-                            title: 'Kecepatan',
-                            icon: Icons.two_wheeler,
-                            value: t?.speed.toDouble(),
-                            maxValue: _maxSpeed,
-                            unit: 'km/h',
-                            majorStep: 20,
-                            history: _series((e) => e.speed),
-                            dim: dim,
+
+                        _buildMismatchWarning(),
+
+                        const SizedBox(height: 24),
+
+                        _sectionTitle(Icons.speed, 'Data Telemetri'),
+
+                        const SizedBox(height: 12),
+
+                        // Satu kartu besar gaya layar ECU
+                        EcuDashboard(
+                          rpm: t?.rpm.toDouble(),
+                          maxRpm: _maxRpm,
+                          redline: 0.875, // zona merah mulai 14.000
+                          dim: dim,
+                          tiles: [
+                            // TPS: bar terisi hijau -> kuning -> merah
+                            EcuTile('TPS', _fmt(t?.tps),
+                                unit: '%',
+                                color: _tpsColor(t?.tps),
+                                status: _tpsStatus(t?.tps),
+                                fraction: _frac(t?.tps, 0, 100),
+                                meter: EcuMeter.fill,
+                                barColors: const [
+                                  Colors.greenAccent,
+                                  Colors.amber,
+                                  Colors.redAccent,
+                                ],
+                                captions: const ['Idle', 'Full']),
+                            // IAT: dingin - normal - panas
+                            EcuTile('IAT', _fmt(t?.iat),
+                                unit: '°C',
+                                color: _iatColor(t?.iat),
+                                status: _iatStatus(t?.iat),
+                                fraction: _frac(t?.iat, 0, 80),
+                                meter: EcuMeter.zones,
+                                barColors: const [
+                                  Colors.lightBlueAccent,
+                                  Colors.lightBlueAccent,
+                                  Colors.greenAccent,
+                                  Colors.greenAccent,
+                                  Colors.orange,
+                                  Colors.orange,
+                                  Colors.redAccent,
+                                  Colors.redAccent,
+                                ],
+                                barStops: const [
+                                  0, 0.24, 0.26, 0.61, 0.64, 0.86, 0.89, 1
+                                ],
+                                captions: const ['Dingin', 'Normal', 'Panas']),
+                            // AFR: rich - ideal - lean
+                            EcuTile('AFR', _fmt(t?.afr, decimals: 1),
+                                color: _afrColor(t?.afr),
+                                status: _afrStatus(t?.afr),
+                                fraction: _frac(t?.afr, 10, 18),
+                                meter: EcuMeter.zones,
+                                barColors: const [
+                                  Colors.orange,
+                                  Colors.orange,
+                                  Colors.greenAccent,
+                                  Colors.greenAccent,
+                                  Colors.lightBlueAccent,
+                                  Colors.lightBlueAccent,
+                                ],
+                                barStops: const [0, 0.30, 0.33, 0.57, 0.60, 1],
+                                captions: const ['Rich', 'Ideal', 'Lean']),
+                            // ECT: dingin - normal - panas - overheat
+                            EcuTile('ECT', _fmt(t?.ect),
+                                unit: '°C',
+                                color: _ectColor(t?.ect),
+                                status: _ectStatus(t?.ect),
+                                fraction: _frac(t?.ect, 40, 130),
+                                meter: EcuMeter.zones,
+                                barColors: const [
+                                  Colors.lightBlueAccent,
+                                  Colors.lightBlueAccent,
+                                  Colors.greenAccent,
+                                  Colors.greenAccent,
+                                  Colors.orange,
+                                  Colors.orange,
+                                  Colors.redAccent,
+                                  Colors.redAccent,
+                                ],
+                                barStops: const [
+                                  0, 0.21, 0.23, 0.71, 0.73, 0.82, 0.84, 1
+                                ],
+                                captions: const ['Dingin', 'Normal', 'Panas']),
+                            // Voltage: ikon baterai
+                            EcuTile('Voltage', _fmt(t?.battery, decimals: 1),
+                                unit: 'V',
+                                color: _voltColor(t?.battery),
+                                status: _voltStatus(t?.battery),
+                                fraction: _frac(t?.battery, 11, 14.5),
+                                meter: EcuMeter.battery),
+                          ],
+                        ),
+
+                        const SizedBox(height: 24),
+
+                        Card(
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                            side: BorderSide(
+                              color: Colors.grey.withOpacity(0.25),
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              _buildSourceTile(),
+                              const Divider(height: 1),
+                              ListTile(
+                                leading: const Icon(Icons.cloud),
+                                title: const Text('Cloud'),
+                                trailing: isUploading
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : Text(cloudStatus),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
-
-                    const SizedBox(height: 12),
-
-                    const Text(
-                      'Sensor Real-time',
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    _buildSensorPanel(dim, t),
-
-                    const SizedBox(height: 16),
-
-                    Card(
-                      child: Column(
-                        children: [
-                          _buildSourceTile(),
-                          const Divider(height: 1),
-                          ListTile(
-                            leading: const Icon(Icons.cloud),
-                            title: const Text('Cloud'),
-                            trailing: isUploading
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : Text(cloudStatus),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
